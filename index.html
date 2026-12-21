@@ -1,1 +1,452 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="自炊お品書き" />
+  <link rel="apple-touch-icon" href="icon.jpeg" />
+  <title>自炊お品書き</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #111215;
+      --bg-surface: #181A1F;
+      --border-subtle: #2A2E37;
+      --accent-gold: #E0B76B;
+      --text-primary: #F3F4F6;
+      --text-secondary: #9CA3AF;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      margin: 0;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .card-surface { background: var(--bg-surface); border: 1px solid var(--border-subtle); transition: transform 0.2s ease, border-color 0.2s ease; }
+    .card-surface:hover { transform: translateY(-2px); border-color: rgba(224, 183, 107, 0.48); }
+    .card-locked { background: #141519; border: 1px dashed #2A2E37; opacity: 0.72; }
+    .modal-backdrop { background: rgba(8, 9, 12, 0.8); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+    @keyframes modalIn { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .modal-panel { animation: modalIn 0.2s ease-out forwards; background: #17191E; border: 1px solid #2E333E; }
+    .pfc-p { background: #60A5FA; }
+    .pfc-f { background: #FBBF24; }
+    .pfc-c { background: #34D399; }
+    .pill-active { background: var(--accent-gold); color: #111215; border-color: var(--accent-gold); font-weight: 600; }
+    .pill-idle { background: var(--bg-surface); color: var(--text-secondary); border-color: var(--border-subtle); }
+    .tab-active { color: var(--accent-gold); border-bottom: 2px solid var(--accent-gold); }
+    .tab-idle { color: var(--text-secondary); border-bottom: 2px solid transparent; }
+  </style>
+</head>
+<body>
+  <header class="sticky top-0 z-30 border-b border-[#242730] bg-[#111215]/90 backdrop-blur-md">
+    <div class="mx-auto max-w-6xl px-4 py-4 sm:px-6">
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div class="flex items-end justify-between sm:block">
+          <div>
+            <p class="text-[11px] font-medium tracking-[0.22em] text-[#E0B76B] uppercase">Personal Kitchen Codex</p>
+            <h1 class="mt-0.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">自炊お品書き</h1>
+          </div>
+          <div class="flex items-center gap-1.5 sm:hidden">
+            <button id="reloadBtn" type="button" class="rounded-lg border border-[#2A2E37] bg-[#181A1F] px-2.5 py-1.5 text-xs text-gray-300">更新</button>
+            <button id="settingsBtnMobile" type="button" class="rounded-lg border border-[#2A2E37] bg-[#181A1F] px-2.5 py-1.5 text-xs text-gray-400">設定</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <div id="headerStats" class="flex flex-wrap items-center gap-2"></div>
+          <button id="reloadBtnDesktop" type="button" class="hidden sm:inline-block rounded-lg border border-[#2A2E37] bg-[#181A1F] px-3 py-1 text-xs text-gray-300 hover:border-[#E0B76B]">再読込</button>
+          <button id="settingsBtnDesktop" type="button" class="hidden sm:inline-block rounded-lg border border-[#2A2E37] bg-[#181A1F] px-3 py-1 text-xs text-gray-400 hover:text-white">接続設定</button>
+        </div>
+      </div>
+
+      <div class="mt-4 flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
+        <div class="relative flex-1 md:max-w-sm">
+          <input id="searchInput" type="text" placeholder="料理名・具材・アレンジで検索..."
+            class="w-full rounded-xl border border-[#2A2E37] bg-[#181A1F] py-2 px-3.5 text-sm text-gray-100 placeholder-gray-500 outline-none focus:border-[#E0B76B]" />
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="filterPhotoBtn" type="button" class="rounded-lg border px-3 py-1.5 text-xs transition pill-idle">写真あり</button>
+          <button id="filterCookedBtn" type="button" class="rounded-lg border px-3 py-1.5 text-xs transition pill-idle">実績あり</button>
+          <button id="filterLockedBtn" type="button" class="rounded-lg border px-3 py-1.5 text-xs transition pill-idle">未開拓のみ</button>
+          <select id="sortSelect" aria-label="並び替え"
+            class="rounded-lg border border-[#2A2E37] bg-[#181A1F] px-3 py-1.5 text-xs text-gray-200 outline-none focus:border-[#E0B76B]">
+            <option value="count">調理回数順</option>
+            <option value="photo">写真あり優先</option>
+            <option value="protein">高タンパク順</option>
+            <option value="recent">最近作った順</option>
+            <option value="name">名前順</option>
+          </select>
+        </div>
+      </div>
+
+      <nav id="categoryBar" class="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1" aria-label="料理ジャンル"></nav>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <!-- 初回接続設定フォーム -->
+    <div id="setupPanel" class="mx-auto hidden max-w-md rounded-2xl border border-[#2A2E37] bg-[#181A1F] p-6">
+      <h2 class="text-lg font-bold text-white">GAS 接続設定</h2>
+      <p class="mt-1 text-xs leading-relaxed text-gray-400">入力したURLと合言葉はこの端末のブラウザ内にだけ保存されます。</p>
+      <div class="mt-4 space-y-3">
+        <div>
+          <label class="block text-xs text-gray-300 mb-1">GAS ウェブアプリURL</label>
+          <input id="gasUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec"
+            class="w-full rounded-xl border border-[#2A2E37] bg-[#111215] px-3 py-2 text-xs text-gray-100 outline-none focus:border-[#E0B76B]" />
+        </div>
+        <div>
+          <label class="block text-xs text-gray-300 mb-1">合言葉（API_KEY）</label>
+          <input id="apiKeyInput" type="password" placeholder="MenuAppBackend.gs で設定した文字列"
+            class="w-full rounded-xl border border-[#2A2E37] bg-[#111215] px-3 py-2 text-xs text-gray-100 outline-none focus:border-[#E0B76B]" />
+        </div>
+        <button id="saveConfigBtn" type="button"
+          class="w-full rounded-xl bg-[#E0B76B] py-2.5 text-xs font-bold text-[#111215] hover:opacity-90">
+          保存して読み込む
+        </button>
+      </div>
+    </div>
+
+    <div id="loadingState" class="hidden flex-col items-center justify-center py-24 text-center">
+      <div class="h-8 w-8 animate-spin rounded-full border-2 border-[#2A2E37] border-t-[#E0B76B]"></div>
+      <p class="mt-4 text-xs text-gray-400">『自分用メニュー』と『メニューマスタ』を読み込んでいます...</p>
+    </div>
+
+    <div id="errorState" class="hidden rounded-2xl border border-red-900/50 bg-[#1C1618] p-6 text-center text-xs text-red-300"></div>
+
+    <div id="mainContent" class="hidden">
+      <div class="mb-4 flex items-center justify-between text-xs text-gray-400">
+        <span id="resultCount"></span>
+        <span class="hidden sm:inline text-gray-500">カードをタップすると詳細・アレンジ履歴・レシピが開きます</span>
+      </div>
+      <div id="menuGrid" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"></div>
+      <div id="emptyState" class="hidden rounded-2xl border border-[#2A2E37] bg-[#181A1F] py-16 text-center">
+        <p class="text-sm text-gray-400">条件に一致するメニューがありませんでした。</p>
+        <button id="resetFiltersBtn" type="button" class="mt-4 rounded-lg border border-[#E0B76B]/60 px-4 py-2 text-xs font-medium text-[#E0B76B]">絞り込みをリセット</button>
+      </div>
+    </div>
+  </main>
+
+  <div id="detailModal" class="modal-backdrop fixed inset-0 z-50 hidden items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true">
+    <div class="modal-panel relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl shadow-2xl">
+      <button id="closeModalBtn" type="button" aria-label="閉じる"
+        class="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-gray-200 backdrop-blur-sm">✕</button>
+      <div id="modalBody" class="overflow-y-auto">
+        <div id="modalHero" class="relative h-56 w-full overflow-hidden bg-[#14161B] sm:h-64"></div>
+        <div class="p-5 sm:p-6">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="modalCategory" class="rounded-md border border-[#323743] bg-[#21242B] px-2.5 py-0.5 text-[11px] font-medium text-gray-300"></span>
+            <span id="modalMastery" class="rounded-md px-2.5 py-0.5 text-[11px] font-semibold"></span>
+            <span id="modalCost" class="hidden rounded-md border border-[#2C303A] px-2 py-0.5 text-[11px] text-gray-400"></span>
+          </div>
+          <h2 id="modalTitle" class="mt-2 text-xl font-bold tracking-tight text-white sm:text-2xl"></h2>
+
+          <div class="mt-4 grid grid-cols-3 gap-2.5">
+            <div class="rounded-xl border border-[#282C35] bg-[#1E2128] p-3"><p class="text-[11px] text-gray-400">累計調理回数</p><p id="modalCount" class="mt-1 text-lg font-bold text-white"></p></div>
+            <div class="rounded-xl border border-[#282C35] bg-[#1E2128] p-3"><p class="text-[11px] text-gray-400">熟練度</p><p id="modalStars" class="mt-1 text-lg font-bold text-[#E0B76B]"></p></div>
+            <div class="rounded-xl border border-[#282C35] bg-[#1E2128] p-3"><p class="text-[11px] text-gray-400">最終調理日</p><p id="modalLastDate" class="mt-1 text-sm font-semibold text-gray-200"></p></div>
+          </div>
+
+          <div class="mt-4 rounded-xl border border-[#282C35] bg-[#1C1F26] p-4">
+            <div class="flex items-baseline justify-between">
+              <span class="text-xs font-medium text-gray-400">平均栄養バランス（1食あたり）</span>
+              <span id="modalCal" class="text-lg font-bold text-white"></span>
+            </div>
+            <div id="pfcBarWrap" class="mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-[#2A2E37]"></div>
+            <div class="mt-3 grid grid-cols-3 gap-2 text-center">
+              <div class="rounded-lg bg-[#15171C] py-2"><span class="inline-block h-2 w-2 rounded-full pfc-p mr-1"></span><span class="text-[11px] text-gray-400">P タンパク質</span><p id="modalP" class="mt-0.5 text-sm font-bold text-blue-300"></p></div>
+              <div class="rounded-lg bg-[#15171C] py-2"><span class="inline-block h-2 w-2 rounded-full pfc-f mr-1"></span><span class="text-[11px] text-gray-400">F 脂質</span><p id="modalF" class="mt-0.5 text-sm font-bold text-amber-300"></p></div>
+              <div class="rounded-lg bg-[#15171C] py-2"><span class="inline-block h-2 w-2 rounded-full pfc-c mr-1"></span><span class="text-[11px] text-gray-400">C 炭水化物</span><p id="modalC" class="mt-0.5 text-sm font-bold text-emerald-300"></p></div>
+            </div>
+          </div>
+
+          <div class="mt-5 border-b border-[#2A2E37]">
+            <div class="flex gap-6">
+              <button id="tabHistoryBtn" type="button" class="pb-2.5 text-sm font-semibold transition tab-active">アレンジ履歴 <span id="tabHistoryCount" class="ml-1 rounded-full bg-[#262A33] px-2 py-0.5 text-[11px] text-gray-300"></span></button>
+              <button id="tabRecipeBtn" type="button" class="pb-2.5 text-sm font-semibold transition tab-idle">材料・工程</button>
+            </div>
+          </div>
+          <div id="tabHistoryPanel" class="mt-4 space-y-2.5"></div>
+          <div id="tabRecipePanel" class="mt-4 hidden space-y-5"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const LS_URL = 'jisui_gas_url';
+    const LS_KEY = 'jisui_api_key';
+    let APP_DATA = { categories: [], recipes: [] };
+    const CAT_ENG = { '日本料理':'JAPANESE','エスニック料理':'ETHNIC','中華料理':'CHINESE','洋食':'WESTERN','パスタ':'PASTA','おつまみ、一品料理':'SIDE DISH','お菓子':'SWEETS' };
+    const CAT_ACCENT = {
+      '日本料理':'from-[#23262F] to-[#171920]','エスニック料理':'from-[#2A251F] to-[#171920]',
+      '中華料理':'from-[#2B2021] to-[#171920]','洋食':'from-[#24232C] to-[#171920]',
+      'パスタ':'from-[#28241E] to-[#171920]','おつまみ、一品料理':'from-[#1F2726] to-[#171920]',
+      'お菓子':'from-[#292228] to-[#171920]'
+    };
+    const state = { category:'すべて', search:'', sort:'count', onlyPhoto:false, onlyCooked:false, onlyLocked:false, activeRecipeId:null, activeTab:'history' };
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function getMastery(r) {
+      if (!r.unlocked) return { label:'未開拓', stars:'—', badgeClass:'bg-[#22252D] text-gray-400 border border-[#323642]' };
+      if (r.count >= 10) return { label:'★MAX 殿堂入り', stars:'★★★★★', badgeClass:'bg-[#E0B76B] text-[#111215]' };
+      if (r.count >= 5) return { label:'★3 看板メニュー', stars:'★★★', badgeClass:'bg-[#E0B76B]/20 text-[#E0B76B] border border-[#E0B76B]/50' };
+      if (r.count >= 3) return { label:'★2 定番', stars:'★★', badgeClass:'bg-sky-500/15 text-sky-300 border border-sky-400/35' };
+      if (r.count >= 1) return { label:'★1 試作', stars:'★', badgeClass:'bg-emerald-500/15 text-emerald-300 border border-emerald-400/35' };
+      return { label:'レシピ登録済', stars:'☆', badgeClass:'bg-[#23262E] text-gray-300 border border-[#343946]' };
+    }
+
+    function showSetup() {
+      document.getElementById('gasUrlInput').value = localStorage.getItem(LS_URL) || '';
+      document.getElementById('apiKeyInput').value = localStorage.getItem(LS_KEY) || '';
+      document.getElementById('setupPanel').classList.remove('hidden');
+      document.getElementById('loadingState').classList.add('hidden');
+      document.getElementById('loadingState').classList.remove('flex');
+      document.getElementById('mainContent').classList.add('hidden');
+      document.getElementById('errorState').classList.add('hidden');
+    }
+
+    async function fetchData() {
+      const url = localStorage.getItem(LS_URL);
+      const key = localStorage.getItem(LS_KEY);
+      if (!url || !key) { showSetup(); return; }
+
+      document.getElementById('setupPanel').classList.add('hidden');
+      document.getElementById('mainContent').classList.add('hidden');
+      document.getElementById('errorState').classList.add('hidden');
+      const loadEl = document.getElementById('loadingState');
+      loadEl.classList.remove('hidden'); loadEl.classList.add('flex');
+
+      try {
+        const sep = url.indexOf('?') === -1 ? '?' : '&';
+        const res = await fetch(url + sep + 'key=' + encodeURIComponent(key));
+        const json = await res.json();
+        if (json.error) throw new Error(json.error);
+        APP_DATA = json;
+        loadEl.classList.add('hidden'); loadEl.classList.remove('flex');
+        document.getElementById('mainContent').classList.remove('hidden');
+        renderHeaderStats(); renderCategoryBar(); syncFilterButtons(); renderGrid();
+      } catch (err) {
+        loadEl.classList.add('hidden'); loadEl.classList.remove('flex');
+        const errEl = document.getElementById('errorState');
+        errEl.textContent = '読み込みに失敗しました: ' + err.message + '（右上の「設定」からURLと合言葉をご確認ください）';
+        errEl.classList.remove('hidden');
+      }
+    }
+
+    function renderHeaderStats() {
+      const list = APP_DATA.recipes;
+      const cooked = list.filter(r => r.count > 0).length;
+      const totalLogs = list.reduce((a, r) => a + r.count, 0);
+      const locked = list.filter(r => !r.unlocked).length;
+      document.getElementById('headerStats').innerHTML = `
+        <span class="rounded-lg border border-[#2A2E37] bg-[#181A1F] px-2.5 py-1 text-gray-300">全 <strong class="text-white">${list.length}</strong> 品</span>
+        <span class="rounded-lg border border-[#2A2E37] bg-[#181A1F] px-2.5 py-1 text-gray-300">実績 <strong class="text-[#E0B76B]">${cooked}</strong> 品（計 ${totalLogs} 回）</span>
+        <span class="rounded-lg border border-[#2A2E37] bg-[#181A1F] px-2.5 py-1 text-gray-400">未開拓 <strong class="text-gray-200">${locked}</strong> 品</span>
+      `;
+    }
+
+    function renderCategoryBar() {
+      const cats = ['すべて', ...APP_DATA.categories];
+      document.getElementById('categoryBar').innerHTML = cats.map(c => {
+        const cnt = c === 'すべて' ? APP_DATA.recipes.length : APP_DATA.recipes.filter(r => r.category === c).length;
+        return `<button type="button" data-cat="${escapeHtml(c)}" class="shrink-0 rounded-full border px-3.5 py-1.5 text-xs transition ${state.category === c ? 'pill-active' : 'pill-idle'}">${escapeHtml(c)} <span class="ml-1 opacity-70">${cnt}</span></button>`;
+      }).join('');
+    }
+
+    function getFiltered() {
+      const q = state.search.trim().toLowerCase();
+      const list = APP_DATA.recipes.filter(r => {
+        if (state.category !== 'すべて' && r.category !== state.category) return false;
+        if (state.onlyPhoto && !r.photo) return false;
+        if (state.onlyCooked && r.count === 0) return false;
+        if (state.onlyLocked && r.unlocked) return false;
+        if (q) {
+          const hay = [r.name, r.category, ...(r.ingredients||[]), ...(r.history||[]).map(h => h.content)].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      list.sort((a, b) => {
+        if (state.sort === 'count') {
+          if (b.count !== a.count) return b.count - a.count;
+          if (Boolean(b.photo) !== Boolean(a.photo)) return (b.photo?1:0) - (a.photo?1:0);
+          return (b.unlocked?1:0) - (a.unlocked?1:0);
+        }
+        if (state.sort === 'photo') {
+          if (Boolean(b.photo) !== Boolean(a.photo)) return (b.photo?1:0) - (a.photo?1:0);
+          return b.count - a.count;
+        }
+        if (state.sort === 'protein') return (b.avgP || -1) - (a.avgP || -1);
+        if (state.sort === 'recent') return (b.lastDate || '').localeCompare(a.lastDate || '');
+        return a.name.localeCompare(b.name, 'ja');
+      });
+      return list;
+    }
+
+    function renderGrid() {
+      const list = getFiltered();
+      const grid = document.getElementById('menuGrid');
+      const empty = document.getElementById('emptyState');
+      document.getElementById('resultCount').textContent = `${list.length} 件を表示中`;
+      if (!list.length) { grid.innerHTML = ''; empty.classList.remove('hidden'); return; }
+      empty.classList.add('hidden');
+
+      grid.innerHTML = list.map(r => {
+        const m = getMastery(r);
+        const eng = CAT_ENG[r.category] || 'DISH';
+        const grad = CAT_ACCENT[r.category] || 'from-[#22252D] to-[#16181D]';
+        const isLocked = !r.unlocked;
+        const media = r.photo
+          ? `<img src="${r.photo}" alt="${escapeHtml(r.name)}" class="h-full w-full object-cover transition duration-300 group-hover:scale-105" /><div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#181A1F] via-transparent to-black/25"></div>`
+          : `<div class="flex h-full w-full flex-col justify-between bg-gradient-to-br ${grad} p-4">
+               <div class="flex items-center justify-between"><span class="text-[10px] font-semibold tracking-[0.2em] text-gray-500">${eng}</span>${isLocked ? '<span class="rounded border border-gray-700 px-1.5 py-0.5 text-[10px] text-gray-500">UNEXPLORED</span>' : ''}</div>
+               <div class="my-auto text-center"><p class="text-lg font-bold ${isLocked ? 'text-gray-500' : 'text-gray-200/90'}">${escapeHtml(r.name)}</p></div>
+               <div class="flex items-center justify-between text-[10px] text-gray-500"><span>${r.ingredients.length ? 'レシピ登録済' : 'メモのみ'}</span><span>NO PHOTO</span></div>
+             </div>`;
+        const nut = r.avgCal !== null
+          ? `<div class="mt-3 flex items-center justify-between border-t border-[#252932] pt-2.5 text-xs"><span class="text-gray-300 font-medium">約 ${r.avgCal} <span class="text-[10px] text-gray-500">kcal</span></span><div class="flex items-center gap-2 text-[11px]"><span class="text-blue-300">P ${r.avgP}g</span><span class="text-amber-300/90">F ${r.avgF}g</span></div></div>`
+          : `<div class="mt-3 flex items-center justify-between border-t border-[#232730] pt-2.5 text-[11px] text-gray-500"><span>${isLocked ? '初調理でアンロック' : 'ログ集計待ち'}</span><span>—</span></div>`;
+        return `
+          <article data-id="${escapeHtml(r.id)}" role="button" tabindex="0" class="group cursor-pointer overflow-hidden rounded-2xl ${isLocked ? 'card-locked' : 'card-surface'} flex flex-col">
+            <div class="relative h-40 w-full overflow-hidden bg-[#14161B]">
+              ${media}
+              <div class="absolute left-3 top-3"><span class="rounded-md px-2 py-0.5 text-[10px] font-semibold backdrop-blur-sm ${m.badgeClass}">${m.label}</span></div>
+              ${r.count > 0 ? `<span class="absolute right-3 top-3 rounded-md bg-black/65 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">${r.count}回</span>` : ''}
+            </div>
+            <div class="flex flex-1 flex-col justify-between p-4">
+              <div>
+                <div class="flex items-center justify-between gap-2"><span class="text-[11px] text-gray-400">${escapeHtml(r.category)}</span>${r.isFavDoc ? '<span class="text-[11px] text-[#E0B76B]">★ 定番印</span>' : ''}</div>
+                <h3 class="mt-1 text-base font-bold leading-snug ${isLocked ? 'text-gray-400' : 'text-gray-100'}">${escapeHtml(r.name)}</h3>
+              </div>
+              ${nut}
+            </div>
+          </article>`;
+      }).join('');
+    }
+
+    function openModal(id) {
+      const r = APP_DATA.recipes.find(x => x.id === id);
+      if (!r) return;
+      state.activeRecipeId = id;
+      state.activeTab = r.history.length ? 'history' : 'recipe';
+      const m = getMastery(r);
+      const eng = CAT_ENG[r.category] || 'DISH';
+      const grad = CAT_ACCENT[r.category] || 'from-[#22252D] to-[#16181D]';
+
+      document.getElementById('modalHero').innerHTML = r.photo
+        ? `<img src="${r.photo}" alt="${escapeHtml(r.name)}" class="h-full w-full object-cover" /><div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#17191E] via-transparent to-black/30"></div>`
+        : `<div class="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br ${grad} p-6 text-center"><span class="text-xs font-semibold tracking-[0.26em] text-[#E0B76B]/70">${eng}</span><p class="mt-2 text-2xl font-bold text-gray-200">${escapeHtml(r.name)}</p><p class="mt-2 text-xs text-gray-500">『自分用メニュー』に写真を追加すると自動で表示されます</p></div>`;
+
+      document.getElementById('modalCategory').textContent = r.category;
+      const badgeEl = document.getElementById('modalMastery');
+      badgeEl.className = `rounded-md px-2.5 py-0.5 text-[11px] font-semibold ${m.badgeClass}`;
+      badgeEl.textContent = m.label;
+
+      const costEl = document.getElementById('modalCost');
+      if (r.costNote) { costEl.textContent = r.costNote; costEl.classList.remove('hidden'); }
+      else costEl.classList.add('hidden');
+
+      document.getElementById('modalTitle').textContent = r.name;
+      document.getElementById('modalCount').textContent = `${r.count} 回`;
+      document.getElementById('modalStars').textContent = m.stars;
+      document.getElementById('modalLastDate').textContent = r.lastDate || '未記録';
+
+      if (r.avgCal !== null) {
+        document.getElementById('modalCal').textContent = `約 ${r.avgCal} kcal`;
+        document.getElementById('modalP').textContent = `${r.avgP} g`;
+        document.getElementById('modalF').textContent = `${r.avgF} g`;
+        document.getElementById('modalC').textContent = `${r.avgC} g`;
+        const pCal = r.avgP * 4, fCal = r.avgF * 9, cCal = r.avgC * 4, sum = Math.max(pCal + fCal + cCal, 1);
+        document.getElementById('pfcBarWrap').innerHTML = `<div class="pfc-p h-full" style="width:${(pCal/sum*100).toFixed(1)}%"></div><div class="pfc-f h-full" style="width:${(fCal/sum*100).toFixed(1)}%"></div><div class="pfc-c h-full" style="width:${(cCal/sum*100).toFixed(1)}%"></div>`;
+      } else {
+        document.getElementById('modalCal').textContent = 'データなし';
+        ['modalP','modalF','modalC'].forEach(k => document.getElementById(k).textContent = '—');
+        document.getElementById('pfcBarWrap').innerHTML = `<div class="h-full w-full bg-[#2A2E37]"></div>`;
+      }
+
+      document.getElementById('tabHistoryCount').textContent = r.history.length;
+      document.getElementById('tabHistoryPanel').innerHTML = r.history.length
+        ? r.history.map(h => `<div class="rounded-xl border border-[#272B34] bg-[#1C1F26] p-3.5"><div class="flex flex-wrap items-center justify-between gap-2 text-xs"><span class="font-semibold text-[#E0B76B]">${escapeHtml(h.date)} <span class="ml-1 text-gray-400 font-normal">（${escapeHtml(h.timing)}）</span></span><span class="text-gray-300">約 ${Math.round(h.cal)} kcal / P:${h.p}g F:${h.f}g C:${h.c}g</span></div><p class="mt-2 text-xs leading-relaxed text-gray-300">${escapeHtml(h.content)}</p></div>`).join('')
+        : `<div class="rounded-xl border border-dashed border-[#2C303A] bg-[#191B21] p-6 text-center text-xs text-gray-400">まだ調理ログがありません。作ってログに記録すると自動で溜まっていきます。</div>`;
+
+      const ingHtml = r.ingredients.length
+        ? `<ul class="space-y-1.5 text-xs leading-relaxed text-gray-300">${r.ingredients.map(i => `<li class="flex gap-2"><span class="text-[#E0B76B]">•</span><span>${escapeHtml(i)}</span></li>`).join('')}</ul>`
+        : `<p class="text-xs text-gray-500">『自分用メニュー』に材料の記載がまだありません。</p>`;
+      const stepHtml = r.steps.length
+        ? `<div class="space-y-2.5 text-xs leading-relaxed text-gray-300">${r.steps.map(s => `<p class="rounded-lg bg-[#1C1F26] p-3 border border-[#272B34]">${escapeHtml(s)}</p>`).join('')}</div>`
+        : `<p class="text-xs text-gray-500">『自分用メニュー』に工程の記載がまだありません。</p>`;
+      document.getElementById('tabRecipePanel').innerHTML = `<div><h4 class="mb-2 text-xs font-semibold tracking-wider text-[#E0B76B] uppercase">材料</h4>${ingHtml}</div><div><h4 class="mb-2 text-xs font-semibold tracking-wider text-[#E0B76B] uppercase">工程</h4>${stepHtml}</div>`;
+
+      syncModalTabs();
+      const modal = document.getElementById('detailModal');
+      modal.classList.remove('hidden'); modal.classList.add('flex');
+      document.getElementById('modalBody').scrollTop = 0;
+      document.body.style.overflow = 'hidden';
+    }
+
+    function syncModalTabs() {
+      const isHist = state.activeTab === 'history';
+      document.getElementById('tabHistoryBtn').className = `pb-2.5 text-sm font-semibold transition ${isHist ? 'tab-active' : 'tab-idle'}`;
+      document.getElementById('tabRecipeBtn').className = `pb-2.5 text-sm font-semibold transition ${!isHist ? 'tab-active' : 'tab-idle'}`;
+      document.getElementById('tabHistoryPanel').classList.toggle('hidden', !isHist);
+      document.getElementById('tabRecipePanel').classList.toggle('hidden', isHist);
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('detailModal');
+      modal.classList.add('hidden'); modal.classList.remove('flex');
+      document.body.style.overflow = ''; state.activeRecipeId = null;
+    }
+
+    function syncFilterButtons() {
+      [['filterPhotoBtn',state.onlyPhoto],['filterCookedBtn',state.onlyCooked],['filterLockedBtn',state.onlyLocked]].forEach(([id, act]) => {
+        document.getElementById(id).className = `rounded-lg border px-3 py-1.5 text-xs transition ${act ? 'pill-active' : 'pill-idle'}`;
+      });
+    }
+
+    document.getElementById('saveConfigBtn').addEventListener('click', () => {
+      const u = document.getElementById('gasUrlInput').value.trim();
+      const k = document.getElementById('apiKeyInput').value.trim();
+      if (!u || !k) return;
+      localStorage.setItem(LS_URL, u);
+      localStorage.setItem(LS_KEY, k);
+      fetchData();
+    });
+    document.getElementById('settingsBtnMobile').addEventListener('click', showSetup);
+    document.getElementById('settingsBtnDesktop').addEventListener('click', showSetup);
+    document.getElementById('reloadBtn').addEventListener('click', fetchData);
+    document.getElementById('reloadBtnDesktop').addEventListener('click', fetchData);
+    document.getElementById('categoryBar').addEventListener('click', e => { const btn = e.target.closest('button[data-cat]'); if (!btn) return; state.category = btn.getAttribute('data-cat'); renderCategoryBar(); renderGrid(); });
+    document.getElementById('searchInput').addEventListener('input', e => { state.search = e.target.value; renderGrid(); });
+    document.getElementById('sortSelect').addEventListener('change', e => { state.sort = e.target.value; renderGrid(); });
+    document.getElementById('filterPhotoBtn').addEventListener('click', () => { state.onlyPhoto = !state.onlyPhoto; if (state.onlyPhoto) state.onlyLocked = false; syncFilterButtons(); renderGrid(); });
+    document.getElementById('filterCookedBtn').addEventListener('click', () => { state.onlyCooked = !state.onlyCooked; if (state.onlyCooked) state.onlyLocked = false; syncFilterButtons(); renderGrid(); });
+    document.getElementById('filterLockedBtn').addEventListener('click', () => { state.onlyLocked = !state.onlyLocked; if (state.onlyLocked) { state.onlyPhoto = false; state.onlyCooked = false; } syncFilterButtons(); renderGrid(); });
+    document.getElementById('resetFiltersBtn').addEventListener('click', () => {
+      state.category='すべて'; state.search=''; state.onlyPhoto=false; state.onlyCooked=false; state.onlyLocked=false;
+      document.getElementById('searchInput').value=''; syncFilterButtons(); renderCategoryBar(); renderGrid();
+    });
+    document.getElementById('menuGrid').addEventListener('click', e => { const c = e.target.closest('article[data-id]'); if (c) openModal(c.getAttribute('data-id')); });
+    document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+    document.getElementById('detailModal').addEventListener('click', e => { if (e.target === document.getElementById('detailModal')) closeModal(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.activeRecipeId) closeModal(); });
+    document.getElementById('tabHistoryBtn').addEventListener('click', () => { state.activeTab = 'history'; syncModalTabs(); });
+    document.getElementById('tabRecipeBtn').addEventListener('click', () => { state.activeTab = 'recipe'; syncModalTabs(); });
+
+    fetchData();
+  </script>
+</body>
+</html>
 
