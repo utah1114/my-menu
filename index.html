@@ -125,7 +125,7 @@
     <div id="mainContent" class="hidden">
       <div class="mb-4 flex items-center justify-between text-xs text-gray-400">
         <span id="resultCount"></span>
-        <span class="hidden sm:inline text-gray-500">カードをタップすると詳細・アレンジ履歴・レシピが開きます</span>
+        <span class="hidden sm:inline text-gray-500">カードをタップすると詳細・レシピ・アレンジ履歴が開きます</span>
       </div>
       <div id="menuGrid" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"></div>
       <div id="emptyState" class="hidden rounded-2xl border border-[#2A2E37] bg-[#181A1F] py-16 text-center">
@@ -198,6 +198,20 @@
       return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 
+    function calcSweetBatches(history) {
+      if (!history || !history.length) return 0;
+      const days = history.map(h => {
+        const parts = String(h.date || '').split(/[\/\-]/).map(Number);
+        return parts.length >= 3 ? new Date(parts[0], parts[1] - 1, parts[2]).getTime() : NaN;
+      }).filter(t => !isNaN(t)).sort((a, b) => a - b);
+      if (!days.length) return history.length;
+      let batches = 1;
+      for (let i = 1; i < days.length; i++) {
+        if ((days[i] - days[i - 1]) / 86400000 > 4) batches++;
+      }
+      return batches;
+    }
+
     function getMastery(r) {
       if (!r.unlocked) return { label:'未開拓', stars:'—', badgeClass:'bg-[#22252D] text-gray-400 border border-[#323642]' };
       if (r.count >= 10) return { label:'★MAX 殿堂入り', stars:'★★★★★', badgeClass:'bg-[#E0B76B] text-[#111215]' };
@@ -234,6 +248,11 @@
         const json = await res.json();
         if (json.error) throw new Error(json.error);
         APP_DATA = json;
+        (APP_DATA.recipes || []).forEach(r => {
+          if (r.category === 'お菓子' && r.history && r.history.length > 0) {
+            r.count = calcSweetBatches(r.history);
+          }
+        });
         loadEl.classList.add('hidden'); loadEl.classList.remove('flex');
         document.getElementById('mainContent').classList.remove('hidden');
         renderHeaderStats(); renderCategoryBar(); syncFilterButtons(); renderGrid();
@@ -260,7 +279,9 @@
     function renderCategoryBar() {
       const cats = ['すべて', ...APP_DATA.categories];
       document.getElementById('categoryBar').innerHTML = cats.map(c => {
-        const cnt = c === 'すべて' ? APP_DATA.recipes.length : APP_DATA.recipes.filter(r => r.category === c).length;
+        const cnt = c === 'すべて'
+          ? APP_DATA.recipes.filter(r => r.category !== 'お菓子').length
+          : APP_DATA.recipes.filter(r => r.category === c).length;
         return `<button type="button" data-cat="${escapeHtml(c)}" class="shrink-0 rounded-full border px-3.5 py-1.5 text-xs transition ${state.category === c ? 'pill-active' : 'pill-idle'}">${escapeHtml(c)} <span class="ml-1 opacity-70">${cnt}</span></button>`;
       }).join('');
     }
@@ -268,6 +289,7 @@
     function getFiltered() {
       const q = state.search.trim().toLowerCase();
       const list = APP_DATA.recipes.filter(r => {
+        if (state.category === 'すべて' && !q && r.category === 'お菓子') return false;
         if (state.category !== 'すべて' && r.category !== state.category) return false;
         if (state.onlyPhoto && !r.photo) return false;
         if (state.onlyCooked && r.count === 0) return false;
@@ -449,4 +471,5 @@
   </script>
 </body>
 </html>
+
 
